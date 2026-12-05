@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -15,6 +16,7 @@ import {
   type InstalledGame
 } from '@shared/games/gamesSchema'
 import {
+  MATCHING_MOTIFS,
   createMatchingGame,
   flipMatchingCard,
   settleMismatch,
@@ -96,6 +98,7 @@ export function GamesOverlay({ tile, config, onClose, musicStop }: BuiltinViewPr
     [config.games.enabledBuiltins]
   )
   const installedGames = config.games.installedGames
+  const installedIcons = useInstalledGameIcons(installedGames)
 
   useEffect(() => {
     if (activeGame && !enabledBuiltins.includes(activeGame)) {
@@ -207,7 +210,8 @@ export function GamesOverlay({ tile, config, onClose, musicStop }: BuiltinViewPr
                   label={BUILTIN_GAME_LABELS[key]}
                   description={BUILTIN_GAME_DESCRIPTIONS[key]}
                   colorIndex={index % 4}
-                  icon={<BuiltinGameEmblem game={key} />}
+                  thumbnailKind={key}
+                  thumbnail={<BuiltinGameThumbnail game={key} />}
                   onClick={() => openBuiltinGame(key)}
                 />
               ))}
@@ -217,7 +221,19 @@ export function GamesOverlay({ tile, config, onClose, musicStop }: BuiltinViewPr
                   label={item.label}
                   description="Opens on this computer"
                   colorIndex={item.colorIndex}
-                  icon={<InstalledGameEmblem />}
+                  thumbnailKind={installedIcons[item.id] ? 'installed-icon' : 'installed'}
+                  thumbnail={
+                    installedIcons[item.id] ? (
+                      <img
+                        className="games-thumb-icon"
+                        src={installedIcons[item.id]}
+                        alt=""
+                        draggable={false}
+                      />
+                    ) : (
+                      <InstalledGameEmblem />
+                    )
+                  }
                   onClick={() => void launchInstalled(item)}
                 />
               ))}
@@ -238,17 +254,48 @@ export function GamesOverlay({ tile, config, onClose, musicStop }: BuiltinViewPr
   )
 }
 
+/**
+ * Each installed game's own Windows icon, read in main from the saved path. Asked
+ * again when the caregiver changes the list, so an added game gets its icon live;
+ * a game main can't read an icon for keeps the gamepad symbol.
+ */
+function useInstalledGameIcons(games: readonly InstalledGame[]): Record<string, string> {
+  const [icons, setIcons] = useState<Record<string, string>>({})
+  const key = games.map((game) => `${game.id} ${game.appPath}`).join('')
+  useEffect(() => {
+    if (!key) {
+      setIcons({})
+      return
+    }
+    let live = true
+    window.launcher.installedGameIcons().then(
+      (result) => {
+        if (live) setIcons(result)
+      },
+      () => {
+        if (live) setIcons({})
+      }
+    )
+    return () => {
+      live = false
+    }
+  }, [key])
+  return icons
+}
+
 function HubGameCard({
   label,
   description,
   colorIndex,
-  icon,
+  thumbnail,
+  thumbnailKind,
   ...props
 }: {
   label: string
   description: string
   colorIndex: number
-  icon: React.ReactNode
+  thumbnail: React.ReactNode
+  thumbnailKind: string
 } & ButtonHTMLAttributes<HTMLButtonElement>) {
   const labelRef = useLabelFit<HTMLElement>(label, label)
   return (
@@ -271,8 +318,8 @@ function HubGameCard({
         e.currentTarget.style.boxShadow = TILE_SHADOW
       }}
     >
-      <div className="games-hub-well" aria-hidden="true">
-        {icon}
+      <div className="games-hub-thumb" data-thumbnail={thumbnailKind} aria-hidden="true">
+        {thumbnail}
       </div>
       <div className="games-hub-copy">
         <strong ref={labelRef}>{label}</strong>
@@ -416,7 +463,10 @@ function PicturePuzzleView({
   const [pictureId, setPictureId] = useState(pictures[0]!.id)
   const [columns, setColumns] = useState<2 | 3>(2)
   const [pieceStyle, setPieceStyle] = useState<PuzzlePieceStyle>('jigsaw')
-  const pictureIndex = Math.max(0, pictures.findIndex((picture) => picture.id === pictureId))
+  const pictureIndex = Math.max(
+    0,
+    pictures.findIndex((picture) => picture.id === pictureId)
+  )
   const currentPicture = pictures[pictureIndex]!
   const [state, setState] = useState<PuzzleState>(() =>
     createPuzzleGame({ columns: 2, picture: currentPicture })
@@ -755,57 +805,119 @@ function BackGlyph() {
   )
 }
 
-function BuiltinGameEmblem({ game }: { game: BuiltinGameKey }) {
-  if (game === 'matching') {
-    return (
-      <svg
-        width={54}
-        height={54}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={2.1}
-        strokeLinecap="round"
-        strokeLinejoin="round"
+/**
+ * A small picture of each game, drawn from the game's own art so the card looks
+ * like what opens: the same motif cards, meadow picture, suns and blossoms, and
+ * colored pads she will see inside.
+ */
+function BuiltinGameThumbnail({ game }: { game: BuiltinGameKey }) {
+  if (game === 'matching') return <MatchingThumbnail />
+  if (game === 'puzzle') return <PuzzleThumbnail />
+  if (game === 'tictactoe') return <TicTacToeThumbnail />
+  return <MelodyThumbnail />
+}
+
+function MatchingThumbnail() {
+  const sunflower = MATCHING_MOTIFS.find((motif) => motif.id === 'sunflower')!
+  return (
+    <div className="games-thumb-matching">
+      {[0, 1].map((n) => (
+        <div
+          key={n}
+          className="games-thumb-mini-card"
+          data-matched="true"
+          style={{ background: sunflower.bg }}
+        >
+          <MotifIllustration motifId={sunflower.id} accent={sunflower.accent} />
+        </div>
+      ))}
+      <div
+        className="games-thumb-mini-card"
+        style={{ background: tileBackground(2), color: tileInk(2) }}
       >
-        <rect x="3" y="5" width="11" height="14" rx="2.5" />
-        <path d="M14 7h4.5A2.5 2.5 0 0 1 21 9.5v9a2.5 2.5 0 0 1-2.5 2.5H11" />
-        <circle cx="8.5" cy="12" r="2.2" />
-      </svg>
-    )
-  }
-  if (game === 'puzzle') {
-    return (
-      <svg
-        width={54}
-        height={54}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={2.1}
-        strokeLinecap="round"
-        strokeLinejoin="round"
+        <CardBackEmblem />
+      </div>
+    </div>
+  )
+}
+
+function PuzzleThumbnail() {
+  const clipId = `games-thumb-piece-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
+  const pieces = [0, 1, 2, 3].map((index) =>
+    buildJigsawPiecePath(index % 2, Math.floor(index / 2), 2, 2, 300, 200)
+  )
+  const lifted = pieces[3]!
+  return (
+    <svg className="games-thumb-puzzle" viewBox="0 0 300 200" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <clipPath id={clipId}>
+          <path d={lifted} />
+        </clipPath>
+      </defs>
+      <PuzzleSceneElements sceneId="meadow" />
+      {pieces.slice(0, 3).map((d, index) => (
+        <path key={index} d={d} fill="none" stroke="#30291F" strokeWidth={3} />
+      ))}
+      {/* The last piece is lifted out of its gap, as if she were about to place it. */}
+      <path d={lifted} fill="#30291F" fillOpacity={0.38} />
+      <g
+        transform="translate(-16 -14)"
+        style={{ filter: 'drop-shadow(0 6px 5px rgba(48, 41, 31, 0.45))' }}
       >
-        <path d="M5 5h5c0-1.6 1.2-2.6 2.5-2.6S15 3.4 15 5h4v5c1.6 0 2.6 1.2 2.6 2.5S20.6 15 19 15v4h-5c0-1.5-1.1-2.5-2.5-2.5S9 17.5 9 19H5v-4c1.5 0 2.5-1.1 2.5-2.5S6.5 10 5 10V5Z" />
-      </svg>
-    )
-  }
-  if (game === 'tictactoe') {
-    return (
-      <svg
-        width={54}
-        height={54}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={2.1}
-        strokeLinecap="round"
-      >
-        <path d="M9 4v16M15 4v16M4 9h16M4 15h16" />
-      </svg>
-    )
-  }
-  return <ChimeNoteGlyph />
+        <g clipPath={`url(#${clipId})`}>
+          <PuzzleSceneElements sceneId="meadow" />
+        </g>
+        <path d={lifted} fill="none" stroke="#FFC82C" strokeWidth={5} strokeLinejoin="round" />
+      </g>
+    </svg>
+  )
+}
+
+/** A game partway through: her suns already have a winning line. */
+const TIC_TAC_TOE_THUMBNAIL_BOARD = [
+  'sun',
+  'flower',
+  null,
+  null,
+  'sun',
+  'flower',
+  'flower',
+  null,
+  'sun'
+] as const
+
+function TicTacToeThumbnail() {
+  return (
+    <div className="games-thumb-ttt">
+      {TIC_TAC_TOE_THUMBNAIL_BOARD.map((cell, index) => (
+        <div
+          key={index}
+          className="games-thumb-ttt-cell"
+          data-winning={index % 4 === 0 ? 'true' : 'false'}
+        >
+          {cell === 'sun' && <SunPieceSvg />}
+          {cell === 'flower' && <BlossomPieceSvg />}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function MelodyThumbnail() {
+  return (
+    <div className="games-thumb-melody">
+      {MELODY_PADS.map((pad, index) => (
+        <div
+          key={pad.id}
+          className="games-thumb-pad"
+          data-glowing={index === 1 ? 'true' : 'false'}
+          style={{ background: tileBackground(pad.colorIndex), color: tileInk(pad.colorIndex) }}
+        >
+          <ChimeNoteGlyph />
+        </div>
+      ))}
+    </div>
+  )
 }
 
 function InstalledGameEmblem() {
@@ -897,16 +1009,8 @@ function MotifIllustration({ motifId, accent }: { motifId: MatchingMotifId; acce
       {motifId === 'butterfly' && (
         <>
           <path d="M32 18v28" />
-          <path
-            d="M32 26C22 14 10 18 12 30c2 8 12 8 20 4Z"
-            fill={accent}
-            fillOpacity={0.22}
-          />
-          <path
-            d="M32 26c10-12 22-8 20 4-2 8-12 8-20 4Z"
-            fill={accent}
-            fillOpacity={0.22}
-          />
+          <path d="M32 26C22 14 10 18 12 30c2 8 12 8 20 4Z" fill={accent} fillOpacity={0.22} />
+          <path d="M32 26c10-12 22-8 20 4-2 8-12 8-20 4Z" fill={accent} fillOpacity={0.22} />
         </>
       )}
       {motifId === 'songbird' && (
@@ -984,11 +1088,38 @@ function PuzzleSceneElements({ sceneId }: { sceneId: PuzzleSceneId }) {
         <rect x="158" y="54" width="10" height="22" fill="#8C4A32" />
         <circle cx="164" cy="44" r="6" fill="#FFFFFF" fillOpacity="0.85" />
         <circle cx="172" cy="34" r="8" fill="#FFFFFF" fillOpacity="0.7" />
-        <rect x="118" y="78" width="64" height="46" rx="4" fill="#FFFDF7" stroke="#504738" strokeWidth="2.5" />
+        <rect
+          x="118"
+          y="78"
+          width="64"
+          height="46"
+          rx="4"
+          fill="#FFFDF7"
+          stroke="#504738"
+          strokeWidth="2.5"
+        />
         <polygon points="110,80 150,48 190,80" fill="#D44D3E" stroke="#504738" strokeWidth="2.5" />
         <rect x="142" y="98" width="16" height="26" rx="3" fill="#8C4A32" />
-        <rect x="125" y="88" width="12" height="12" rx="2" fill="#FFE07D" stroke="#504738" strokeWidth="2" />
-        <rect x="163" y="88" width="12" height="12" rx="2" fill="#FFE07D" stroke="#504738" strokeWidth="2" />
+        <rect
+          x="125"
+          y="88"
+          width="12"
+          height="12"
+          rx="2"
+          fill="#FFE07D"
+          stroke="#504738"
+          strokeWidth="2"
+        />
+        <rect
+          x="163"
+          y="88"
+          width="12"
+          height="12"
+          rx="2"
+          fill="#FFE07D"
+          stroke="#504738"
+          strokeWidth="2"
+        />
         {/* Winding path in bottom-middle (100..200, 124..200) */}
         <path d="M142 124 Q130 156 154 200 L182 200 Q158 156 158 124 Z" fill="#F2D28B" />
         {/* Bottom-left (0..100, 100..200): White wooden fence & wildflowers */}
@@ -1004,7 +1135,15 @@ function PuzzleSceneElements({ sceneId }: { sceneId: PuzzleSceneId }) {
         <circle cx="52" cy="186" r="7" fill="#F0788C" />
         <circle cx="78" cy="180" r="7" fill="#FFC82C" />
         {/* Bottom-right (200..300, 100..200): Blue meadow pond & yellow duck */}
-        <ellipse cx="246" cy="168" rx="42" ry="20" fill="#348CCB" stroke="#BCE5CB" strokeWidth="3" />
+        <ellipse
+          cx="246"
+          cy="168"
+          rx="42"
+          ry="20"
+          fill="#348CCB"
+          stroke="#BCE5CB"
+          strokeWidth="3"
+        />
         <ellipse cx="244" cy="164" rx="11" ry="7" fill="#FFC82C" />
         <circle cx="253" cy="157" r="6" fill="#FFC82C" />
         <polygon points="258,157 265,155 258,160" fill="#E87A48" />
@@ -1039,23 +1178,66 @@ function PuzzleSceneElements({ sceneId }: { sceneId: PuzzleSceneId }) {
         </g>
         {/* Top-right & bottom-right (200..300, 0..200): Red-and-white coastal lighthouse on cliff */}
         <path d="M212 132 Q245 96 300 112 L300 142 L212 142 Z" fill="#6D7A88" />
-        <polygon points="242,112 248,38 266,38 272,112" fill="#FFFDF7" stroke="#30291F" strokeWidth="2.5" />
+        <polygon
+          points="242,112 248,38 266,38 272,112"
+          fill="#FFFDF7"
+          stroke="#30291F"
+          strokeWidth="2.5"
+        />
         <polygon points="244,88 246,66 268,66 270,88" fill="#D44D3E" />
-        <rect x="245" y="28" width="24" height="11" rx="2" fill="#FFC82C" stroke="#30291F" strokeWidth="2" />
+        <rect
+          x="245"
+          y="28"
+          width="24"
+          height="11"
+          rx="2"
+          fill="#FFC82C"
+          stroke="#30291F"
+          strokeWidth="2"
+        />
         <polygon points="241,28 257,14 273,28" fill="#D44D3E" stroke="#30291F" strokeWidth="2" />
         {/* Harbor water across bottom row */}
         <rect x="0" y="122" width="300" height="78" fill="#2A7BB8" />
-        <path d="M0 146 Q45 138 90 146 T180 146 T270 146 T300 146" fill="none" stroke="#89CBEB" strokeWidth="3.5" />
-        <path d="M0 176 Q55 168 110 176 T220 176 T300 176" fill="none" stroke="#BCE5CB" strokeWidth="3.5" />
+        <path
+          d="M0 146 Q45 138 90 146 T180 146 T270 146 T300 146"
+          fill="none"
+          stroke="#89CBEB"
+          strokeWidth="3.5"
+        />
+        <path
+          d="M0 176 Q55 168 110 176 T220 176 T300 176"
+          fill="none"
+          stroke="#BCE5CB"
+          strokeWidth="3.5"
+        />
         {/* Center sailboat */}
         <line x1="150" y1="38" x2="150" y2="136" stroke="#30291F" strokeWidth="3.5" />
         <polygon points="150,40 168,46 150,52" fill="#FFC82C" />
         <polygon points="146,46 146,122 106,116" fill="#FFFDF7" stroke="#30291F" strokeWidth="2" />
         <polygon points="154,54 154,122 192,116" fill="#E87A48" stroke="#30291F" strokeWidth="2" />
-        <polygon points="108,124 192,124 176,146 124,146" fill="#D44D3E" stroke="#30291F" strokeWidth="2.5" />
+        <polygon
+          points="108,124 192,124 176,146 124,146"
+          fill="#D44D3E"
+          stroke="#30291F"
+          strokeWidth="2.5"
+        />
         {/* Bottom-left (0..100, 100..200): Little yellow boat & wooden buoy */}
-        <polygon points="20,152 82,152 72,170 30,170" fill="#FFC82C" stroke="#30291F" strokeWidth="2.5" />
-        <rect x="42" y="136" width="20" height="16" rx="3" fill="#FFFDF7" stroke="#30291F" strokeWidth="2" />
+        <polygon
+          points="20,152 82,152 72,170 30,170"
+          fill="#FFC82C"
+          stroke="#30291F"
+          strokeWidth="2.5"
+        />
+        <rect
+          x="42"
+          y="136"
+          width="20"
+          height="16"
+          rx="3"
+          fill="#FFFDF7"
+          stroke="#30291F"
+          strokeWidth="2"
+        />
         {/* Bottom-right (200..300, 100..200): Jumping dolphin / waves & coastal pines */}
         <circle cx="230" cy="110" r="12" fill="#1D7844" />
         <circle cx="282" cy="108" r="14" fill="#2A854E" />
@@ -1069,12 +1251,7 @@ function PuzzleSceneElements({ sceneId }: { sceneId: PuzzleSceneId }) {
     <>
       <rect x="0" y="0" width="300" height="200" fill="#EAF4E2" />
       {/* Top-left (0..100, 0..100): Rose trellis arch & orange butterfly */}
-      <path
-        d="M18 125 V48 A32 32 0 0 1 82 48 V125"
-        fill="none"
-        stroke="#8C583A"
-        strokeWidth="6"
-      />
+      <path d="M18 125 V48 A32 32 0 0 1 82 48 V125" fill="none" stroke="#8C583A" strokeWidth="6" />
       <circle cx="24" cy="54" r="9" fill="#E04F44" />
       <circle cx="50" cy="24" r="10" fill="#F0788C" />
       <circle cx="76" cy="52" r="9" fill="#E04F44" />
@@ -1082,7 +1259,16 @@ function PuzzleSceneElements({ sceneId }: { sceneId: PuzzleSceneId }) {
       {/* Top-middle (100..200, 0..100): Stone birdbath & bluebird */}
       <ellipse cx="150" cy="68" rx="34" ry="10" fill="#D5CFC2" stroke="#504738" strokeWidth="2.5" />
       <ellipse cx="150" cy="66" rx="26" ry="6" fill="#6BB6E8" />
-      <rect x="142" y="76" width="16" height="44" rx="4" fill="#C4BCAE" stroke="#504738" strokeWidth="2.5" />
+      <rect
+        x="142"
+        y="76"
+        width="16"
+        height="44"
+        rx="4"
+        fill="#C4BCAE"
+        stroke="#504738"
+        strokeWidth="2.5"
+      />
       <circle cx="134" cy="56" r="9" fill="#348CCB" />
       <polygon points="124,56 116,53 124,60" fill="#FFC82C" />
       {/* Top-right (200..300, 0..100): Golden sun & tall purple hollyhocks */}
@@ -1095,7 +1281,12 @@ function PuzzleSceneElements({ sceneId }: { sceneId: PuzzleSceneId }) {
       <path d="M0 116 Q150 96 300 116 L300 200 L0 200 Z" fill="#5E9D6E" />
       <path d="M0 144 Q150 124 300 144 L300 200 L0 200 Z" fill="#2A7B46" />
       {/* Bottom-left (0..100, 100..200): Giant sunflowers in terracotta pot */}
-      <polygon points="30,152 74,152 66,188 38,188" fill="#C9643B" stroke="#30291F" strokeWidth="2.5" />
+      <polygon
+        points="30,152 74,152 66,188 38,188"
+        fill="#C9643B"
+        stroke="#30291F"
+        strokeWidth="2.5"
+      />
       <circle cx="40" cy="128" r="16" fill="#FFC82C" stroke="#5C3A16" strokeWidth="4" />
       <circle cx="66" cy="134" r="15" fill="#FFC82C" stroke="#5C3A16" strokeWidth="4" />
       {/* Bottom-middle (100..200, 100..200): Stepping stones & blue hydrangeas */}
@@ -1104,7 +1295,16 @@ function PuzzleSceneElements({ sceneId }: { sceneId: PuzzleSceneId }) {
       <circle cx="114" cy="154" r="14" fill="#348CCB" />
       <circle cx="186" cy="154" r="14" fill="#F0788C" />
       {/* Bottom-right (200..300, 100..200): Cozy ginger cat & watering can */}
-      <rect x="228" y="142" width="38" height="28" rx="8" fill="#FFC82C" stroke="#30291F" strokeWidth="2.5" />
+      <rect
+        x="228"
+        y="142"
+        width="38"
+        height="28"
+        rx="8"
+        fill="#FFC82C"
+        stroke="#30291F"
+        strokeWidth="2.5"
+      />
       <circle cx="268" cy="146" r="12" fill="#E89A28" stroke="#30291F" strokeWidth="2.5" />
       <polygon points="260,136 264,126 270,136" fill="#E89A28" />
       <polygon points="268,136 274,126 278,136" fill="#E89A28" />
@@ -1143,13 +1343,7 @@ function PuzzleSceneSlice({
   const sliceH = 200 / rows
   const viewBox = `${col * sliceW} ${row * sliceH} ${sliceW} ${sliceH}`
   return (
-    <svg
-      width="100%"
-      height="100%"
-      viewBox={viewBox}
-      preserveAspectRatio="none"
-      aria-hidden="true"
-    >
+    <svg width="100%" height="100%" viewBox={viewBox} preserveAspectRatio="none" aria-hidden="true">
       <PuzzleSceneElements sceneId={sceneId} />
     </svg>
   )

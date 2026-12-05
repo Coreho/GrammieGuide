@@ -57,6 +57,7 @@ const launcherApi = {
     invoke('knitting:patternPage', { patternId, page }),
   openAppTile: (id: string) => invoke('tile:openApp', { id }),
   openInstalledGame: (id: string) => invoke('games:openInstalled', { id }),
+  installedGameIcons: () => invoke('games:installedIcons'),
   reportBuiltinGame: (game: IpcRequest<'games:reportBuiltin'>['game']) =>
     invoke('games:reportBuiltin', { game }),
   onBuddyCommand: (cb: (command: IpcEvents['buddy:command']) => void) => on('buddy:command', cb),
