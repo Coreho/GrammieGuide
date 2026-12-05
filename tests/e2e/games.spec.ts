@@ -52,6 +52,17 @@ test('built-in Games tile defaults to Games clay artwork and opens the Games hub
   await expect(dialog.getByRole('button', { name: /Picture Puzzle/ })).toBeVisible()
   await expect(dialog.getByRole('button', { name: /Tic-Tac-Toe/ })).toBeVisible()
   await expect(dialog.getByRole('button', { name: /Melody Chimes/ })).toBeVisible()
+
+  // Each card's thumbnail is drawn from that game's own art.
+  const matchingThumb = dialog.locator('[data-thumbnail="matching"]')
+  await expect(matchingThumb.locator('.games-thumb-mini-card')).toHaveCount(3)
+  await expect(dialog.locator('[data-thumbnail="puzzle"] .games-thumb-puzzle')).toBeVisible()
+  const tttThumb = dialog.locator('[data-thumbnail="tictactoe"]')
+  await expect(tttThumb.locator('.games-thumb-ttt-cell')).toHaveCount(9)
+  await expect(dialog.locator('[data-thumbnail="melody"] .games-thumb-pad')).toHaveCount(4)
+  await expect(matchingThumb).toHaveAttribute('aria-hidden', 'true')
+  const thumbBox = await matchingThumb.boundingBox()
+  expect(thumbBox && thumbBox.width / thumbBox.height).toBeCloseTo(1.5, 1)
   await page.screenshot({ path: join(reviewDir, 'games-hub.png') })
 })
 
@@ -133,9 +144,24 @@ test('caregiver Games tab toggles built-in games and manages installed games liv
   await admin.getByLabel('Windows path').fill('C:\\Games\\Solitaire.exe')
   await admin.getByRole('button', { name: 'Add installed game', exact: true }).click()
 
-  // Verify it appears in the launcher Games hub immediately
+  // Verify it appears in the launcher Games hub immediately. Its file doesn't
+  // exist, so it keeps the gamepad symbol rather than Windows' generic file icon.
   const solitaireBtn = page.getByRole('button', { name: /Solitaire/ })
   await expect(solitaireBtn).toBeVisible()
+  await expect(solitaireBtn.locator('[data-thumbnail="installed"] svg')).toBeVisible()
+
+  // A game whose file exists shows its own Windows icon.
+  await admin.getByLabel('Game label').fill('Notepad')
+  await admin.getByLabel('Windows path').fill('C:\\Windows\\System32\\notepad.exe')
+  await admin.getByRole('button', { name: 'Add installed game', exact: true }).click()
+  const notepadIcon = page
+    .getByRole('button', { name: /Notepad/ })
+    .locator('[data-thumbnail="installed-icon"] img')
+  await expect(notepadIcon).toHaveAttribute('src', /^data:image\/png;base64,/)
+  await expect
+    .poll(() => notepadIcon.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0)
+  await page.screenshot({ path: join(reviewDir, 'games-hub-installed.png') })
 
   // Uncheck Tic-Tac-Toe in admin -> Games and verify it disappears from the hub
   const tttCheckbox = admin.getByRole('checkbox', { name: /Tic-Tac-Toe/ })

@@ -1,6 +1,6 @@
 # GrammieGuide
 
-_Last updated: 2026-11-15_
+_Last updated: 2026-12-04_
 
 A clean rewrite of `grandmas-launcher` - a dementia-friendly kiosk launcher for an elderly user, with a caregiver admin panel. Electron + React + TypeScript.
 
@@ -57,7 +57,7 @@ Full rewrite plan (context, decisions, architecture, milestones): see the plan d
 - **Home preview in admin** - in admin → Tiles and admin → Display, a scaled-down, non-interactive replica of Home shows the caregiver how Home looks to her at her chosen text size, layout, theme and tiles, updating immediately as changes are saved without affecting her real Home screen.
 
 - **Approved browsing sites** - web tiles automatically approve their own site and subdomains. Admin → Sites adds or removes extra hostnames and lists the last 50 blocked domains with an Approve this site button. Unapproved links and redirects show the friendly Back/Home screen; cross-domain images, scripts and embedded frames still load. Main-served News stories stay readable, but their links and redirects need normal approval. Changes apply immediately. Not yet checked on the real kiosk.
-- **Built-in Games hub** - adding a Built-in → Games tile in admin → Tiles gives her a calm Games hub with four untimed offline games (**Matching Pairs**, **Picture Puzzle**, **Tic-Tac-Toe**, and **Melody Chimes**) plus any local installed Windows games added in admin → Games. Matching Pairs and Picture Puzzle use her approved family photos when available, and taps on interactive game pieces never trigger rapid-tap confusion.
+- **Built-in Games hub** - adding a Built-in → Games tile in admin → Tiles gives her a calm Games hub with four untimed offline games (**Matching Pairs**, **Picture Puzzle**, **Tic-Tac-Toe**, and **Melody Chimes**) plus any local installed Windows games added in admin → Games. Each game's card shows a thumbnail of the game itself: the matching cards, the meadow puzzle with a piece lifted out, a board of suns and blossoms, and the four colored chime pads. An installed game shows its own Windows icon, or a gamepad if its file can't be found. Matching Pairs and Picture Puzzle use her approved family photos when available, and taps on interactive game pieces never trigger rapid-tap confusion.
 
 ## Home tiles
 

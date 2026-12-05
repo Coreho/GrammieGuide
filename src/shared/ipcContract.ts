@@ -274,6 +274,8 @@ export interface IpcApi {
   'tile:openApp': { request: { id: string }; response: { ok: boolean } }
   'games:openInstalled': { request: { id: string }; response: { ok: boolean } }
   'games:reportBuiltin': { request: { game: BuiltinGameKey }; response: boolean }
+  /** Launcher only: each installed game's Windows icon as a PNG data URL, keyed by game id. */
+  'games:installedIcons': { request: void; response: Record<string, string> }
   'buddy:command': { request: BuddyCommand; response: { ok: boolean } }
   'config:get': { request: void; response: PublicConfig }
   'config:set': { request: Partial<Config>; response: PublicConfig }

@@ -1,9 +1,11 @@
-import { ipcMain, shell, type WebContents } from 'electron'
+import { app, ipcMain, shell, type WebContents } from 'electron'
+import { stat } from 'node:fs/promises'
 import { getConfig } from '../config/store'
 import { getLauncherWindow, stepHomeDown } from '../windows/windowManager'
 import { logActivity } from '../services/activityLog/activityLog'
 import { tilesInHome } from '@shared/homeLayout'
 import { BUILTIN_GAME_KEYS, type BuiltinGameKey } from '@shared/games/gamesSchema'
+import { readInstalledGameIcons } from '../services/games/installedGameIcons'
 
 export function registerTileIpc(): void {
   let opening = false
@@ -59,13 +61,17 @@ export function registerTileIpc(): void {
     return launchSavedExecutable(tile.appPath, 'tile-app-opened', 'tile-app-unavailable', tile.id)
   })
 
-  ipcMain.handle('games:openInstalled', async (event, req: { id?: unknown }) => {
-    if (!isLauncherSender(event.sender)) return { ok: false }
+  function gamesTileVisible(): boolean {
     const config = getConfig()
-    const gamesTileVisible = tilesInHome(config.display.homeLayout, config.tiles).some(
+    return tilesInHome(config.display.homeLayout, config.tiles).some(
       (t) => t.type === 'builtin' && t.builtinKey === 'games'
     )
-    if (!gamesTileVisible) return { ok: false }
+  }
+
+  ipcMain.handle('games:openInstalled', async (event, req: { id?: unknown }) => {
+    if (!isLauncherSender(event.sender)) return { ok: false }
+    if (!gamesTileVisible()) return { ok: false }
+    const config = getConfig()
     const entry = config.games.installedGames.find((g) => g.id === req?.id)
     if (!entry?.appPath) return { ok: false }
     return launchSavedExecutable(
@@ -74,6 +80,15 @@ export function registerTileIpc(): void {
       'games-app-unavailable',
       entry.id
     )
+  })
+
+  ipcMain.handle('games:installedIcons', async (event) => {
+    // Like opening, icons are read only for paths the caregiver saved, never one from Home.
+    if (!isLauncherSender(event.sender) || !gamesTileVisible()) return {}
+    return readInstalledGameIcons(getConfig().games.installedGames, {
+      getFileIcon: (path) => app.getFileIcon(path, { size: 'large' }),
+      isFile: async (path) => (await stat(path)).isFile()
+    })
   })
 
   ipcMain.handle('games:reportBuiltin', (event, req: { game?: unknown }) => {

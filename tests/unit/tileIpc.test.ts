@@ -7,12 +7,16 @@ const mocks = vi.hoisted(() => ({
   getConfig: vi.fn(),
   getLauncher: vi.fn(),
   stepHomeDown: vi.fn(),
-  log: vi.fn()
+  log: vi.fn(),
+  getFileIcon: vi.fn(),
+  stat: vi.fn()
 }))
 vi.mock('electron', () => ({
+  app: { getFileIcon: mocks.getFileIcon },
   ipcMain: { handle: mocks.handle },
   shell: { openPath: mocks.openPath }
 }))
+vi.mock('node:fs/promises', () => ({ stat: mocks.stat }))
 vi.mock('../../src/main/config/store', () => ({ getConfig: mocks.getConfig }))
 vi.mock('../../src/main/windows/windowManager', () => ({
   getLauncherWindow: mocks.getLauncher,
@@ -47,8 +51,11 @@ describe('configured app tiles', () => {
     mocks.openPath.mockResolvedValue('')
     registerTileIpc()
   })
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const handler = (channel: string): ((...args: any[]) => any) =>
+    mocks.handle.mock.calls.find((call) => call[0] === channel)![1]
   const invoke = (sender: unknown, req: unknown): Promise<{ ok: boolean }> =>
-    mocks.handle.mock.calls[0]![1]({ sender }, req)
+    handler('tile:openApp')({ sender }, req)
 
   it('opens only the stored path, temporarily lowering the kiosk until focus returns', async () => {
     expect(await invoke(launcher.webContents, { id: 'app', appPath: 'C:\\untrusted.exe' })).toEqual(
@@ -88,9 +95,9 @@ describe('configured app tiles', () => {
 
   it('launches caregiver-configured installed games only when a Games tile is on Home', async () => {
     const invokeInstalled = (sender: unknown, req: unknown): Promise<{ ok: boolean }> =>
-      mocks.handle.mock.calls[1]![1]({ sender }, req)
+      handler('games:openInstalled')({ sender }, req)
     const invokeReport = (sender: unknown, req: unknown): boolean =>
-      mocks.handle.mock.calls[2]![1]({ sender }, req)
+      handler('games:reportBuiltin')({ sender }, req)
 
     const config = mocks.getConfig()
     config.games.installedGames = [
@@ -129,5 +136,36 @@ describe('configured app tiles', () => {
     expect(mocks.log).toHaveBeenCalledWith('games-builtin-opened', 'matching')
     expect(invokeReport({}, { game: 'matching' })).toBe(false)
     expect(invokeReport(launcher.webContents, { game: 'unknown' })).toBe(false)
+  })
+
+  it('reads installed game icons only for Home, only while the Games tile is on Home', async () => {
+    const icons = (sender: unknown): Promise<Record<string, string>> =>
+      handler('games:installedIcons')({ sender })
+    const config = mocks.getConfig()
+    config.games.installedGames = [
+      { id: 'solitaire', label: 'Solitaire', appPath: 'C:\\Games\\Solitaire.exe', colorIndex: 1 }
+    ]
+    mocks.stat.mockResolvedValue({ isFile: () => true })
+    mocks.getFileIcon.mockResolvedValue({
+      isEmpty: () => false,
+      toDataURL: () => 'data:image/png;base64,AAAA'
+    })
+
+    expect(await icons(launcher.webContents)).toEqual({})
+    config.tiles.push({
+      id: 'games-tile',
+      label: 'Games',
+      type: 'builtin',
+      builtinKey: 'games',
+      size: 'normal',
+      slot: 1,
+      colorIndex: 2
+    })
+    expect(await icons({})).toEqual({})
+    expect(mocks.getFileIcon).not.toHaveBeenCalled()
+
+    expect(await icons(launcher.webContents)).toEqual({ solitaire: 'data:image/png;base64,AAAA' })
+    expect(mocks.stat).toHaveBeenCalledWith('C:\\Games\\Solitaire.exe')
+    expect(mocks.getFileIcon).toHaveBeenCalledWith('C:\\Games\\Solitaire.exe', { size: 'large' })
   })
 })
